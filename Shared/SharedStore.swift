@@ -130,7 +130,11 @@ enum SharedStore {
         }
     }
 
-    static func isShowingPicker() -> Bool {
+    /// Picker visibility is keyed by the widget's configured list, like the focus.
+    static func isShowingPicker(for configuredListId: String? = nil) -> Bool {
+        if let configuredListId, !configuredListId.isEmpty {
+            return boolOverrides(AppGroup.pickerMapCandidates)[configuredListId] ?? false
+        }
         for url in AppGroup.showingPickerCandidates {
             if let value = try? String(contentsOf: url, encoding: .utf8),
                value.trimmingCharacters(in: .whitespacesAndNewlines) == "1" {
@@ -140,7 +144,18 @@ enum SharedStore {
         return AppGroup.sharedDefaults?.bool(forKey: AppGroup.showingPickerFilename) ?? false
     }
 
-    static func setShowingPicker(_ show: Bool) {
+    static func setShowingPicker(_ show: Bool, for configuredListId: String? = nil) {
+        if let configuredListId, !configuredListId.isEmpty {
+            var overrides = boolOverrides(AppGroup.pickerMapCandidates)
+            if show {
+                overrides[configuredListId] = true
+            } else {
+                overrides.removeValue(forKey: configuredListId)
+            }
+            writeBoolOverrides(overrides, to: AppGroup.pickerMapCandidates)
+            reloadWidgets()
+            return
+        }
         try? FileManager.default.createDirectory(at: AppGroup.supportURL, withIntermediateDirectories: true)
         try? FileManager.default.createDirectory(at: AppGroup.realGroupURL, withIntermediateDirectories: true)
         if show {
@@ -281,7 +296,10 @@ enum SharedStore {
         }
     }
 
-    static func isShowingCompleted() -> Bool {
+    static func isShowingCompleted(for configuredListId: String? = nil) -> Bool {
+        if let configuredListId, !configuredListId.isEmpty {
+            return boolOverrides(AppGroup.completedMapCandidates)[configuredListId] ?? false
+        }
         for url in AppGroup.showingCompletedCandidates {
             if let value = try? String(contentsOf: url, encoding: .utf8),
                value.trimmingCharacters(in: .whitespacesAndNewlines) == "1" {
@@ -291,7 +309,18 @@ enum SharedStore {
         return false
     }
 
-    static func setShowingCompleted(_ show: Bool) {
+    static func setShowingCompleted(_ show: Bool, for configuredListId: String? = nil) {
+        if let configuredListId, !configuredListId.isEmpty {
+            var overrides = boolOverrides(AppGroup.completedMapCandidates)
+            if show {
+                overrides[configuredListId] = true
+            } else {
+                overrides.removeValue(forKey: configuredListId)
+            }
+            writeBoolOverrides(overrides, to: AppGroup.completedMapCandidates)
+            reloadWidgets()
+            return
+        }
         if show {
             writeText("1", to: AppGroup.showingCompletedCandidates)
         } else {
@@ -319,6 +348,34 @@ enum SharedStore {
     static func clearPendingCompose() {
         for url in AppGroup.pendingComposeCandidates {
             try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    private static func boolOverrides(_ urls: [URL]) -> [String: Bool] {
+        for url in urls {
+            if let data = try? Data(contentsOf: url),
+               let decoded = try? JSONDecoder().decode([String: Bool].self, from: data) {
+                return decoded
+            }
+        }
+        return [:]
+    }
+
+    private static func writeBoolOverrides(_ overrides: [String: Bool], to urls: [URL]) {
+        if overrides.isEmpty {
+            for url in urls {
+                try? FileManager.default.removeItem(at: url)
+            }
+            return
+        }
+        guard let data = try? JSONEncoder().encode(overrides) else { return }
+        for url in urls {
+            do {
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try data.write(to: url, options: [.atomic])
+            } catch {
+                NSLog("SharedStore flag write failed \(url.lastPathComponent): \(error.localizedDescription)")
+            }
         }
     }
 

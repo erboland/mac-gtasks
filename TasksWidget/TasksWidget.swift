@@ -60,7 +60,7 @@ struct TasksProvider: AppIntentTimelineProvider {
             || TokenFileStore.load() != nil
 
         var list: TaskList?
-        if SharedStore.isShowingPicker() {
+        if SharedStore.isShowingPicker(for: intent.list?.id) {
             list = nil
         } else if let id = SharedStore.focusedListId(for: intent.list?.id), let match = snapshot.list(id: id) {
             list = match
@@ -69,7 +69,7 @@ struct TasksProvider: AppIntentTimelineProvider {
         }
 
         if var visible = list {
-            let showingCompleted = SharedStore.isShowingCompleted()
+            let showingCompleted = SharedStore.isShowingCompleted(for: intent.list?.id)
             if showingCompleted {
                 visible.tasks = visible.completedTasks.sorted {
                     ($0.completed ?? .distantPast) > ($1.completed ?? .distantPast)
@@ -111,7 +111,7 @@ struct TasksProvider: AppIntentTimelineProvider {
             configuredListId: intent.list?.id,
             boards: boards,
             pageOffset: pageOffset,
-            showingCompleted: SharedStore.isShowingCompleted(),
+            showingCompleted: SharedStore.isShowingCompleted(for: intent.list?.id),
             isDemo: snapshot.isDemo,
             isSignedIn: signedIn,
             isPlaceholder: placeholder
@@ -134,7 +134,8 @@ struct TasksWidgetEntryView: View {
                     showsListSwitcher: !entry.boards.isEmpty,
                     pageOffset: entry.pageOffset,
                     showingCompleted: entry.showingCompleted,
-                    showsRefresh: entry.isSignedIn && !entry.isDemo
+                    showsRefresh: entry.isSignedIn && !entry.isDemo,
+                    configuredListId: entry.configuredListId
                 )
             } else if !entry.boards.isEmpty || entry.isSignedIn {
                 WidgetBoardPicker(
@@ -353,6 +354,7 @@ struct RemindersListWidgetLayout: View {
     var pageOffset = 0
     var showingCompleted = false
     var showsRefresh = false
+    var configuredListId: String?
 
     private var metrics: WidgetMetrics { WidgetMetrics.forFamily(family) }
 
@@ -411,7 +413,7 @@ struct RemindersListWidgetLayout: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            Button(intent: ShowListsIntent(currentListId: list.id)) {
+            Button(intent: ShowListsIntent(currentListId: list.id, configuredListId: configuredListId)) {
                 HStack(spacing: 6) {
                     if metrics.showsGlyph {
                         ListGlyph(color: color, size: metrics.glyphSize)
@@ -493,7 +495,7 @@ struct RemindersListWidgetLayout: View {
 
             Spacer(minLength: 0)
 
-            Button(intent: ShowCompletedIntent(listId: list.id)) {
+            Button(intent: ShowCompletedIntent(listId: list.id, configuredListId: configuredListId)) {
                 Text(showingCompleted ? "Open" : "Completed")
                     .font(.system(size: 12, weight: .semibold))
                     .padding(.horizontal, 4)

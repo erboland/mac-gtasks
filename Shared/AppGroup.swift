@@ -8,6 +8,8 @@ enum AppGroup {
     static let tokenFilename = "oauth-tokens.json"
     static let focusedListFilename = "widget-focus.txt"
     static let focusedMapFilename = "widget-focus-map.json"
+    static let pickerMapFilename = "widget-picker-map.json"
+    static let completedMapFilename = "widget-completed-map.json"
     static let showingPickerFilename = "widget-showing-picker.txt"
     static let taskPageFilename = "widget-task-page.json"
     static let fadingCompletionsFilename = "widget-fading.json"
@@ -88,6 +90,22 @@ enum AppGroup {
             supportURL.appendingPathComponent(focusedMapFilename),
             realGroupURL.appendingPathComponent(focusedMapFilename),
             containerURL?.appendingPathComponent(focusedMapFilename)
+        ])
+    }
+
+    static var pickerMapCandidates: [URL] {
+        uniqueURLs([
+            supportURL.appendingPathComponent(pickerMapFilename),
+            realGroupURL.appendingPathComponent(pickerMapFilename),
+            containerURL?.appendingPathComponent(pickerMapFilename)
+        ])
+    }
+
+    static var completedMapCandidates: [URL] {
+        uniqueURLs([
+            supportURL.appendingPathComponent(completedMapFilename),
+            realGroupURL.appendingPathComponent(completedMapFilename),
+            containerURL?.appendingPathComponent(completedMapFilename)
         ])
     }
 
