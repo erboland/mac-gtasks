@@ -90,7 +90,11 @@ struct ToggleTaskIntent: AppIntent {
         } else if let task {
             SharedStore.markFadingCompletion(task)
         }
-        await SyncService.setCompleted(listId: listId, taskId: taskId, completed: !currentlyCompleted)
+        let synced = await SyncService.setCompleted(listId: listId, taskId: taskId, completed: !currentlyCompleted)
+        if !synced {
+            SharedStore.clearFadingCompletion(id: taskId)
+            SharedStore.reloadWidgets()
+        }
         return .result()
     }
 }

@@ -218,7 +218,12 @@ final class SessionController: ObservableObject {
             applyStatus(taskId: task.id, listId: task.listId, completed: completing)
         }
         Task {
-            await SyncService.setCompleted(listId: task.listId, taskId: task.id, completed: completing)
+            let synced = await SyncService.setCompleted(listId: task.listId, taskId: task.id, completed: completing)
+            if !synced {
+                statusOverrides[task.id] = nil
+                snapshot = adopt(SharedStore.load())
+                errorMessage = "Couldn't update this task in Google Tasks. Check your connection and try again."
+            }
             try? await Task.sleep(for: .milliseconds(420))
             withAnimation(.easeInOut(duration: 0.25)) {
                 completingIds.remove(task.id)

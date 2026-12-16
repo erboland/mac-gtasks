@@ -27,7 +27,10 @@ enum SyncService {
         (try? await gate.run(force: false, minInterval: minInterval, reloadWidgets: reloadWidgets)) ?? false
     }
 
-    static func setCompleted(listId: String, taskId: String, completed: Bool) async {
+    /// Returns false and restores the task if Google did not accept the change.
+    @discardableResult
+    static func setCompleted(listId: String, taskId: String, completed: Bool) async -> Bool {
+        let previous = SharedStore.load().list(id: listId)?.tasks.first { $0.id == taskId }
         SharedStore.mutate { snapshot in
             guard let listIndex = snapshot.lists.firstIndex(where: { $0.id == listId }),
                   let taskIndex = snapshot.lists[listIndex].tasks.firstIndex(where: { $0.id == taskId })
@@ -37,11 +40,22 @@ enum SyncService {
         }
 
         let signedIn = await TokenManager.shared.currentTokens() != nil
-        guard GoogleAuthConfig.isConfigured, signedIn else { return }
+        guard GoogleAuthConfig.isConfigured, signedIn else { return true }
         do {
             try await GoogleTasksClient.setCompleted(listId: listId, taskId: taskId, completed: completed)
+            return true
         } catch {
             NSLog("Failed to sync completion to Google: \(error.localizedDescription)")
+            if let previous {
+                SharedStore.mutate { snapshot in
+                    guard let listIndex = snapshot.lists.firstIndex(where: { $0.id == listId }),
+                          let taskIndex = snapshot.lists[listIndex].tasks.firstIndex(where: { $0.id == taskId })
+                    else { return }
+                    snapshot.lists[listIndex].tasks[taskIndex].status = previous.status
+                    snapshot.lists[listIndex].tasks[taskIndex].completed = previous.completed
+                }
+            }
+            return false
         }
     }
 
