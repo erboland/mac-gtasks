@@ -5,6 +5,7 @@ import WidgetKit
 struct TasksEntry: TimelineEntry {
     let date: Date
     let list: TaskList?
+    let configuredListId: String?
     let boards: [TaskList]
     let pageOffset: Int
     let showingCompleted: Bool
@@ -61,7 +62,7 @@ struct TasksProvider: AppIntentTimelineProvider {
         var list: TaskList?
         if SharedStore.isShowingPicker() {
             list = nil
-        } else if let id = SharedStore.focusedListId(), let match = snapshot.list(id: id) {
+        } else if let id = SharedStore.focusedListId(for: intent.list?.id), let match = snapshot.list(id: id) {
             list = match
         } else if let id = intent.list?.id, let match = snapshot.list(id: id) {
             list = match
@@ -107,6 +108,7 @@ struct TasksProvider: AppIntentTimelineProvider {
         return TasksEntry(
             date: date,
             list: list,
+            configuredListId: intent.list?.id,
             boards: boards,
             pageOffset: pageOffset,
             showingCompleted: SharedStore.isShowingCompleted(),
@@ -138,7 +140,8 @@ struct TasksWidgetEntryView: View {
                 WidgetBoardPicker(
                     boards: entry.boards,
                     family: family,
-                    showsRefresh: entry.isSignedIn && !entry.isDemo
+                    showsRefresh: entry.isSignedIn && !entry.isDemo,
+                    configuredListId: entry.configuredListId
                 )
             } else {
                 emptySignIn
@@ -164,6 +167,7 @@ struct WidgetBoardPicker: View {
     var boards: [TaskList]
     var family: WidgetFamily
     var showsRefresh = false
+    var configuredListId: String?
 
     private var metrics: WidgetMetrics { WidgetMetrics.forFamily(family) }
 
@@ -222,7 +226,7 @@ struct WidgetBoardPicker: View {
                     Divider()
                         .opacity(0.45)
                 }
-                Button(intent: SelectListIntent(listId: board.id)) {
+                Button(intent: SelectListIntent(listId: board.id, configuredListId: configuredListId)) {
                     HStack(spacing: 8) {
                         ListGlyph(color: ListColor.color(for: board.id), size: metrics.glyphSize)
                         Text(board.title)
@@ -618,5 +622,5 @@ enum TasksWidgetConfiguration {
 #Preview("Medium", as: .systemMedium) {
     TasksWidget()
 } timeline: {
-    TasksEntry(date: .now, list: SampleData.snapshot().lists[0], boards: SampleData.snapshot().lists, pageOffset: 0, showingCompleted: false, isDemo: true, isSignedIn: false, isPlaceholder: false)
+    TasksEntry(date: .now, list: SampleData.snapshot().lists[0], configuredListId: SampleData.snapshot().lists[0].id, boards: SampleData.snapshot().lists, pageOffset: 0, showingCompleted: false, isDemo: true, isSignedIn: false, isPlaceholder: false)
 }

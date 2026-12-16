@@ -67,7 +67,12 @@ enum SharedStore {
         return .empty
     }
 
-    static func focusedListId() -> String? {
+    /// The list a widget instance is focused on, keyed by the list the widget is
+    /// configured with. Widgets without a configured list share the global focus.
+    static func focusedListId(for configuredListId: String?) -> String? {
+        if let configuredListId, !configuredListId.isEmpty {
+            return focusOverrides()[configuredListId]
+        }
         if let value = try? String(contentsOf: AppGroup.focusedListURL, encoding: .utf8) {
             let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty { return trimmed }
@@ -75,7 +80,18 @@ enum SharedStore {
         return AppGroup.sharedDefaults?.string(forKey: AppGroup.widgetFocusedListKey)
     }
 
-    static func setFocusedListId(_ id: String?) {
+    static func setFocusedListId(_ id: String?, for configuredListId: String?) {
+        if let configuredListId, !configuredListId.isEmpty {
+            var overrides = focusOverrides()
+            if let id, !id.isEmpty {
+                overrides[configuredListId] = id
+            } else {
+                overrides.removeValue(forKey: configuredListId)
+            }
+            writeFocusOverrides(overrides)
+            reloadWidgets()
+            return
+        }
         try? FileManager.default.createDirectory(at: AppGroup.supportURL, withIntermediateDirectories: true)
         if let id, !id.isEmpty {
             try? id.write(to: AppGroup.focusedListURL, atomically: true, encoding: .utf8)
@@ -84,6 +100,34 @@ enum SharedStore {
         }
         AppGroup.sharedDefaults?.set(id, forKey: AppGroup.widgetFocusedListKey)
         reloadWidgets()
+    }
+
+    private static func focusOverrides() -> [String: String] {
+        for url in AppGroup.focusedMapCandidates {
+            if let data = try? Data(contentsOf: url),
+               let decoded = try? JSONDecoder().decode([String: String].self, from: data) {
+                return decoded
+            }
+        }
+        return [:]
+    }
+
+    private static func writeFocusOverrides(_ overrides: [String: String]) {
+        if overrides.isEmpty {
+            for url in AppGroup.focusedMapCandidates {
+                try? FileManager.default.removeItem(at: url)
+            }
+            return
+        }
+        guard let data = try? JSONEncoder().encode(overrides) else { return }
+        for url in AppGroup.focusedMapCandidates {
+            do {
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try data.write(to: url, options: [.atomic])
+            } catch {
+                NSLog("SharedStore focus write failed \(url.lastPathComponent): \(error.localizedDescription)")
+            }
+        }
     }
 
     static func isShowingPicker() -> Bool {

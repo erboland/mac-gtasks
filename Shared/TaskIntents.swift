@@ -151,16 +151,23 @@ struct SelectListIntent: AppIntent {
     @Parameter(title: "List")
     var listId: String
 
-    init() {}
+    /// The list the invoking widget is configured with, so its focus is stored per widget.
+    @Parameter(title: "Configured List")
+    var configuredListId: String
 
-    init(listId: String) {
+    init() {
+        configuredListId = ""
+    }
+
+    init(listId: String, configuredListId: String?) {
         self.listId = listId
+        self.configuredListId = configuredListId ?? ""
     }
 
     func perform() async throws -> some IntentResult {
         SharedStore.setShowingPicker(false)
         SharedStore.setTaskPageOffset(0, for: listId)
-        SharedStore.setFocusedListId(listId)
+        SharedStore.setFocusedListId(listId, for: configuredListId.isEmpty ? nil : configuredListId)
         let snapshot = SharedStore.load()
         if snapshot.list(id: listId) != nil {
             SharedStore.mutate { $0.selectedListId = listId }

@@ -7,6 +7,7 @@ enum AppGroup {
     static let widgetCacheFilename = "widget-cache.json"
     static let tokenFilename = "oauth-tokens.json"
     static let focusedListFilename = "widget-focus.txt"
+    static let focusedMapFilename = "widget-focus-map.json"
     static let showingPickerFilename = "widget-showing-picker.txt"
     static let taskPageFilename = "widget-task-page.json"
     static let fadingCompletionsFilename = "widget-fading.json"
@@ -80,6 +81,14 @@ enum AppGroup {
 
     static var focusedListURL: URL {
         supportURL.appendingPathComponent(focusedListFilename)
+    }
+
+    static var focusedMapCandidates: [URL] {
+        uniqueURLs([
+            supportURL.appendingPathComponent(focusedMapFilename),
+            realGroupURL.appendingPathComponent(focusedMapFilename),
+            containerURL?.appendingPathComponent(focusedMapFilename)
+        ])
     }
 
     static var showingPickerURL: URL {
