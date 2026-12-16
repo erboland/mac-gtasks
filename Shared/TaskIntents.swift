@@ -103,15 +103,23 @@ struct ShowCompletedIntent: AppIntent {
     @Parameter(title: "List")
     var listId: String
 
-    init() {}
+    /// The list the invoking widget is configured with, so the flag is stored per widget.
+    @Parameter(title: "Configured List")
+    var configuredListId: String
 
-    init(listId: String) {
+    init() {
+        configuredListId = ""
+    }
+
+    init(listId: String, configuredListId: String?) {
         self.listId = listId
+        self.configuredListId = configuredListId ?? ""
     }
 
     func perform() async throws -> some IntentResult {
-        let next = !SharedStore.isShowingCompleted()
-        SharedStore.setShowingCompleted(next)
+        let key = configuredListId.isEmpty ? nil : configuredListId
+        let next = !SharedStore.isShowingCompleted(for: key)
+        SharedStore.setShowingCompleted(next, for: key)
         SharedStore.setTaskPageOffset(0, for: listId)
         return .result()
     }
@@ -151,16 +159,24 @@ struct SelectListIntent: AppIntent {
     @Parameter(title: "List")
     var listId: String
 
-    init() {}
+    /// The list the invoking widget is configured with, so its focus is stored per widget.
+    @Parameter(title: "Configured List")
+    var configuredListId: String
 
-    init(listId: String) {
+    init() {
+        configuredListId = ""
+    }
+
+    init(listId: String, configuredListId: String?) {
         self.listId = listId
+        self.configuredListId = configuredListId ?? ""
     }
 
     func perform() async throws -> some IntentResult {
-        SharedStore.setShowingPicker(false)
+        let key = configuredListId.isEmpty ? nil : configuredListId
+        SharedStore.setShowingPicker(false, for: key)
         SharedStore.setTaskPageOffset(0, for: listId)
-        SharedStore.setFocusedListId(listId)
+        SharedStore.setFocusedListId(listId, for: key)
         let snapshot = SharedStore.load()
         if snapshot.list(id: listId) != nil {
             SharedStore.mutate { $0.selectedListId = listId }
@@ -210,14 +226,21 @@ struct ShowListsIntent: AppIntent {
     @Parameter(title: "Current List")
     var currentListId: String
 
-    init() {}
+    /// The list the invoking widget is configured with, so the flag is stored per widget.
+    @Parameter(title: "Configured List")
+    var configuredListId: String
 
-    init(currentListId: String) {
+    init() {
+        configuredListId = ""
+    }
+
+    init(currentListId: String, configuredListId: String?) {
         self.currentListId = currentListId
+        self.configuredListId = configuredListId ?? ""
     }
 
     func perform() async throws -> some IntentResult {
-        SharedStore.setShowingPicker(true)
+        SharedStore.setShowingPicker(true, for: configuredListId.isEmpty ? nil : configuredListId)
         return .result()
     }
 }

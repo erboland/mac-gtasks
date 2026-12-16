@@ -67,7 +67,12 @@ enum SharedStore {
         return .empty
     }
 
-    static func focusedListId() -> String? {
+    /// The list a widget instance is focused on, keyed by the list the widget is
+    /// configured with. Widgets without a configured list share the global focus.
+    static func focusedListId(for configuredListId: String?) -> String? {
+        if let configuredListId, !configuredListId.isEmpty {
+            return focusOverrides()[configuredListId]
+        }
         if let value = try? String(contentsOf: AppGroup.focusedListURL, encoding: .utf8) {
             let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty { return trimmed }
@@ -75,7 +80,18 @@ enum SharedStore {
         return AppGroup.sharedDefaults?.string(forKey: AppGroup.widgetFocusedListKey)
     }
 
-    static func setFocusedListId(_ id: String?) {
+    static func setFocusedListId(_ id: String?, for configuredListId: String?) {
+        if let configuredListId, !configuredListId.isEmpty {
+            var overrides = focusOverrides()
+            if let id, !id.isEmpty {
+                overrides[configuredListId] = id
+            } else {
+                overrides.removeValue(forKey: configuredListId)
+            }
+            writeFocusOverrides(overrides)
+            reloadWidgets()
+            return
+        }
         try? FileManager.default.createDirectory(at: AppGroup.supportURL, withIntermediateDirectories: true)
         if let id, !id.isEmpty {
             try? id.write(to: AppGroup.focusedListURL, atomically: true, encoding: .utf8)
@@ -86,7 +102,39 @@ enum SharedStore {
         reloadWidgets()
     }
 
-    static func isShowingPicker() -> Bool {
+    private static func focusOverrides() -> [String: String] {
+        for url in AppGroup.focusedMapCandidates {
+            if let data = try? Data(contentsOf: url),
+               let decoded = try? JSONDecoder().decode([String: String].self, from: data) {
+                return decoded
+            }
+        }
+        return [:]
+    }
+
+    private static func writeFocusOverrides(_ overrides: [String: String]) {
+        if overrides.isEmpty {
+            for url in AppGroup.focusedMapCandidates {
+                try? FileManager.default.removeItem(at: url)
+            }
+            return
+        }
+        guard let data = try? JSONEncoder().encode(overrides) else { return }
+        for url in AppGroup.focusedMapCandidates {
+            do {
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try data.write(to: url, options: [.atomic])
+            } catch {
+                NSLog("SharedStore focus write failed \(url.lastPathComponent): \(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// Picker visibility is keyed by the widget's configured list, like the focus.
+    static func isShowingPicker(for configuredListId: String? = nil) -> Bool {
+        if let configuredListId, !configuredListId.isEmpty {
+            return boolOverrides(AppGroup.pickerMapCandidates)[configuredListId] ?? false
+        }
         for url in AppGroup.showingPickerCandidates {
             if let value = try? String(contentsOf: url, encoding: .utf8),
                value.trimmingCharacters(in: .whitespacesAndNewlines) == "1" {
@@ -96,7 +144,18 @@ enum SharedStore {
         return AppGroup.sharedDefaults?.bool(forKey: AppGroup.showingPickerFilename) ?? false
     }
 
-    static func setShowingPicker(_ show: Bool) {
+    static func setShowingPicker(_ show: Bool, for configuredListId: String? = nil) {
+        if let configuredListId, !configuredListId.isEmpty {
+            var overrides = boolOverrides(AppGroup.pickerMapCandidates)
+            if show {
+                overrides[configuredListId] = true
+            } else {
+                overrides.removeValue(forKey: configuredListId)
+            }
+            writeBoolOverrides(overrides, to: AppGroup.pickerMapCandidates)
+            reloadWidgets()
+            return
+        }
         try? FileManager.default.createDirectory(at: AppGroup.supportURL, withIntermediateDirectories: true)
         try? FileManager.default.createDirectory(at: AppGroup.realGroupURL, withIntermediateDirectories: true)
         if show {
@@ -237,7 +296,10 @@ enum SharedStore {
         }
     }
 
-    static func isShowingCompleted() -> Bool {
+    static func isShowingCompleted(for configuredListId: String? = nil) -> Bool {
+        if let configuredListId, !configuredListId.isEmpty {
+            return boolOverrides(AppGroup.completedMapCandidates)[configuredListId] ?? false
+        }
         for url in AppGroup.showingCompletedCandidates {
             if let value = try? String(contentsOf: url, encoding: .utf8),
                value.trimmingCharacters(in: .whitespacesAndNewlines) == "1" {
@@ -247,7 +309,18 @@ enum SharedStore {
         return false
     }
 
-    static func setShowingCompleted(_ show: Bool) {
+    static func setShowingCompleted(_ show: Bool, for configuredListId: String? = nil) {
+        if let configuredListId, !configuredListId.isEmpty {
+            var overrides = boolOverrides(AppGroup.completedMapCandidates)
+            if show {
+                overrides[configuredListId] = true
+            } else {
+                overrides.removeValue(forKey: configuredListId)
+            }
+            writeBoolOverrides(overrides, to: AppGroup.completedMapCandidates)
+            reloadWidgets()
+            return
+        }
         if show {
             writeText("1", to: AppGroup.showingCompletedCandidates)
         } else {
@@ -275,6 +348,34 @@ enum SharedStore {
     static func clearPendingCompose() {
         for url in AppGroup.pendingComposeCandidates {
             try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    private static func boolOverrides(_ urls: [URL]) -> [String: Bool] {
+        for url in urls {
+            if let data = try? Data(contentsOf: url),
+               let decoded = try? JSONDecoder().decode([String: Bool].self, from: data) {
+                return decoded
+            }
+        }
+        return [:]
+    }
+
+    private static func writeBoolOverrides(_ overrides: [String: Bool], to urls: [URL]) {
+        if overrides.isEmpty {
+            for url in urls {
+                try? FileManager.default.removeItem(at: url)
+            }
+            return
+        }
+        guard let data = try? JSONEncoder().encode(overrides) else { return }
+        for url in urls {
+            do {
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try data.write(to: url, options: [.atomic])
+            } catch {
+                NSLog("SharedStore flag write failed \(url.lastPathComponent): \(error.localizedDescription)")
+            }
         }
     }
 
