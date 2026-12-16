@@ -354,24 +354,8 @@ struct RemindersListWidgetLayout: View {
 
     private var allTasks: [TaskItem] { list.tasks }
 
-    private var pageSize: Int {
+    private var maxPageSize: Int {
         max(1, metrics.rowCount - 1)
-    }
-
-    private var pageCount: Int {
-        max(1, Int(ceil(Double(allTasks.count) / Double(pageSize))))
-    }
-
-    private var currentPage: Int {
-        min(pageCount, pageOffset / pageSize + 1)
-    }
-
-    private var showsPager: Bool {
-        allTasks.count > pageSize || pageOffset > 0
-    }
-
-    private var tasks: [TaskItem] {
-        Array(allTasks.dropFirst(pageOffset).prefix(pageSize))
     }
 
     var body: some View {
@@ -381,21 +365,21 @@ struct RemindersListWidgetLayout: View {
 
             if allTasks.isEmpty {
                 allDone
-                pager
+                pager(pageSize: maxPageSize)
                     .padding(.top, 6)
             } else {
+                // Each candidate pages by the number of rows it draws, so a row
+                // that does not fit moves to the next page instead of vanishing.
                 ViewThatFits(in: .vertical) {
-                    taskStack(count: tasks.count)
-                    taskStack(count: max(1, tasks.count - 1))
-                    taskStack(count: max(1, tasks.count - 2))
-                    taskStack(count: max(1, tasks.count - 3))
-                    taskStack(count: max(1, tasks.count - 4))
-                    taskStack(count: 1)
+                    if metrics.showsSubtitle {
+                        page(size: maxPageSize, showSubtitle: true)
+                        page(size: maxPageSize, showSubtitle: false)
+                    }
+                    ForEach(Array(stride(from: maxPageSize, through: 1, by: -1)), id: \.self) { size in
+                        page(size: size, showSubtitle: false)
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-
-                pager
-                    .padding(.top, 6)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -457,11 +441,23 @@ struct RemindersListWidgetLayout: View {
         }
     }
 
-    private var pager: some View {
-        HStack(spacing: 8) {
-            if showsPager {
+    private func page(size: Int, showSubtitle: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            taskStack(size: size, showSubtitle: showSubtitle)
+            Spacer(minLength: 0)
+            pager(pageSize: size)
+                .padding(.top, 6)
+        }
+    }
+
+    private func pager(pageSize: Int) -> some View {
+        let pageCount = max(1, Int(ceil(Double(allTasks.count) / Double(pageSize))))
+        let currentPage = min(pageCount, pageOffset / pageSize + 1)
+
+        return HStack(spacing: 8) {
+            if allTasks.count > pageSize || pageOffset > 0 {
                 HStack(spacing: 6) {
-                    Button(intent: pageIntent(step: -1)) {
+                    Button(intent: pageIntent(step: -1, pageSize: pageSize)) {
                         Image(systemName: "chevron.left")
                             .font(.system(size: 11, weight: .bold))
                             .frame(width: 18, height: 18)
@@ -474,7 +470,7 @@ struct RemindersListWidgetLayout: View {
                         .font(.system(size: 12, weight: .semibold))
                         .monospacedDigit()
 
-                    Button(intent: pageIntent(step: 1)) {
+                    Button(intent: pageIntent(step: 1, pageSize: pageSize)) {
                         Image(systemName: "chevron.right")
                             .font(.system(size: 11, weight: .bold))
                             .frame(width: 18, height: 18)
@@ -504,7 +500,7 @@ struct RemindersListWidgetLayout: View {
         .widgetAccentable()
     }
 
-    private func pageIntent(step: Int) -> TurnTaskPageIntent {
+    private func pageIntent(step: Int, pageSize: Int) -> TurnTaskPageIntent {
         TurnTaskPageIntent(
             listId: list.id,
             pageSize: pageSize,
@@ -513,9 +509,11 @@ struct RemindersListWidgetLayout: View {
         )
     }
 
-    private func taskStack(count: Int) -> some View {
-        VStack(spacing: 0) {
-            ForEach(Array(tasks.prefix(count).enumerated()), id: \.element.id) { index, task in
+    private func taskStack(size: Int, showSubtitle: Bool) -> some View {
+        let tasks = Array(allTasks.dropFirst(pageOffset).prefix(size))
+
+        return VStack(spacing: 0) {
+            ForEach(Array(tasks.enumerated()), id: \.element.id) { index, task in
                 if index > 0 {
                     Divider()
                         .opacity(0.45)
@@ -526,7 +524,7 @@ struct RemindersListWidgetLayout: View {
                     checkboxSize: metrics.checkboxSize,
                     fontSize: metrics.rowFont,
                     verticalPad: metrics.rowVerticalPad,
-                    showSubtitle: metrics.showsSubtitle,
+                    showSubtitle: showSubtitle,
                     now: now
                 )
             }
